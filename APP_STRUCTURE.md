@@ -39,7 +39,7 @@ The application allows users to form small, private reading clubs focused on one
 
 ## 7. Technical Stack
 
-- **Frontend:** Next.js 15 (App Router), Tailwind CSS, shadcn/ui.
+- **Frontend:** Next.js 16 (App Router), Tailwind CSS, shadcn/ui.
 - **Auth:** Clerk (Email & Google login).
 - **Database:** Supabase (PostgreSQL) + Prisma ORM.
 - **Client State/Fetching:** TanStack Query (React Query) for optimistic updates and real-time interaction.
