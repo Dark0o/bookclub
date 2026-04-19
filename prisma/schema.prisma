@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum ClubStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum QuestionStatus {
+  PROPOSED
+  APPROVED
+}
+
+enum MemberRole {
+  MEMBER
+  MODERATOR
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  // ID is the Clerk UID — set explicitly on sync, no auto-generated default.
+  id        String   @id
+  email     String   @unique
+  name      String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedClubs   Club[]
+  memberships  ClubMembership[]
+  questions    Question[]
+  answers      Answer[]
+  votes        Vote[]
+}
+
+model Book {
+  id            String   @id @default(cuid())
+  title         String
+  author        String
+  totalPages    Int?
+  totalChapters Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  clubs Club[]
+}
+
+model Club {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  inviteCode  String     @unique
+  status      ClubStatus @default(DRAFT)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id])
+
+  bookId String
+  book   Book   @relation(fields: [bookId], references: [id])
+
+  memberships    ClubMembership[]
+  readingPhases  ReadingPhase[]
+
+  @@index([ownerId])
+  @@index([bookId])
+}
+
+model ClubMembership {
+  id        String     @id @default(cuid())
+  role      MemberRole @default(MEMBER)
+  joinedAt  DateTime   @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  clubId String
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clubId])
+  @@index([clubId])
+}
+
+model ReadingPhase {
+  id         String   @id @default(cuid())
+  weekIndex  Int
+  startUnit  Int
+  endUnit    Int
+  unlockDate DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  clubId String
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  questions Question[]
+
+  @@index([clubId])
+}
+
+model Question {
+  id           String         @id @default(cuid())
+  content      String
+  isPinned     Boolean        @default(false)
+  upvotesCount Int            @default(0)
+  status       QuestionStatus @default(PROPOSED)
+  isArchived   Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  phaseId String
+  phase   ReadingPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id])
+
+  answers Answer[]
+  votes   Vote[]
+
+  @@index([phaseId])
+  @@index([authorId])
+}
+
+model Answer {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id])
+
+  // Self-relation for threaded replies
+  parentId String?
+  parent   Answer?  @relation("AnswerReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Answer[] @relation("AnswerReplies")
+
+  @@index([questionId])
+  @@index([parentId])
+  @@index([authorId])
+}
+
+model Vote {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([questionId])
+}
