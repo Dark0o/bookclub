@@ -10,7 +10,7 @@ type CreateClubResult =
   | { success: true; clubId: string }
   | { error: string }
 
-export async function createClub(input: CreateClubInput): Promise<CreateClubResult> {
+export const createClub = async (input: CreateClubInput): Promise<CreateClubResult> => {
   const { userId } = await auth()
   if (!userId) return { error: 'You must be signed in to create a club.' }
 

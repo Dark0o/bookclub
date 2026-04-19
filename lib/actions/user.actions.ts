@@ -4,7 +4,7 @@ import { auth, currentUser } from '@clerk/nextjs/server'
 import { db } from '@/lib/db'
 import { syncUserSchema } from '@/lib/validations'
 
-export async function syncUserWithDatabase() {
+export const syncUserWithDatabase = async () => {
   const { userId } = await auth()
   if (!userId) return null
 

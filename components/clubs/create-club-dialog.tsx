@@ -32,24 +32,24 @@ const empty: Fields = {
   bookAuthor: '',
 }
 
-export function CreateClubDialog({
+export const CreateClubDialog = ({
   triggerLabel = 'New Club',
 }: {
   triggerLabel?: string
-}) {
+}) => {
   const [open, setOpen] = useState(false)
   const [fields, setFields] = useState<Fields>(empty)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [serverError, setServerError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
-  function update(key: keyof Fields, value: string) {
+  const update = (key: keyof Fields, value: string) => {
     setFields((prev) => ({ ...prev, [key]: value }))
     setFieldErrors((prev) => ({ ...prev, [key]: undefined }))
     setServerError(null)
   }
 
-  function handleOpenChange(next: boolean) {
+  const handleOpenChange = (next: boolean) => {
     if (!next) {
       setFields(empty)
       setFieldErrors({})
@@ -58,7 +58,7 @@ export function CreateClubDialog({
     setOpen(next)
   }
 
-  function handleSubmit() {
+  const handleSubmit = () => {
     setServerError(null)
 
     const result = createClubSchema.safeParse({
