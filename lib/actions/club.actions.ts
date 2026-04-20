@@ -2,7 +2,8 @@
 
 import { randomBytes } from 'crypto'
 import { revalidatePath } from 'next/cache'
-import { auth } from '@clerk/nextjs/server'
+import { headers } from 'next/headers'
+import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { createClubSchema, type CreateClubInput } from '@/lib/validations'
 
@@ -11,8 +12,8 @@ type CreateClubResult =
   | { error: string }
 
 export const createClub = async (input: CreateClubInput): Promise<CreateClubResult> => {
-  const { userId } = await auth()
-  if (!userId) return { error: 'You must be signed in to create a club.' }
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) return { error: 'You must be signed in to create a club.' }
 
   const parsed = createClubSchema.safeParse(input)
   if (!parsed.success) {
@@ -33,14 +34,14 @@ export const createClub = async (input: CreateClubInput): Promise<CreateClubResu
           name,
           description: description ?? null,
           inviteCode,
-          ownerId: userId,
+          ownerId: session.user.id,
           bookId: book.id,
         },
       })
 
       await tx.clubMembership.create({
         data: {
-          userId,
+          userId: session.user.id,
           clubId: newClub.id,
           role: 'MODERATOR',
         },

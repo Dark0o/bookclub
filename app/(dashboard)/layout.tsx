@@ -1,6 +1,7 @@
 import Link from 'next/link'
-import { currentUser } from '@clerk/nextjs/server'
-import { UserButton } from '@clerk/nextjs'
+import { headers } from 'next/headers'
+import { auth } from '@/lib/auth'
+import { UserMenu } from '@/components/ui/user-menu'
 import { HouseSimpleIcon, BookOpenIcon } from '@phosphor-icons/react/ssr'
 
 export default async function DashboardLayout({
@@ -8,10 +9,10 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  const user = await currentUser()
+  const session = await auth.api.getSession({ headers: await headers() })
   const displayName =
-    user?.firstName ??
-    user?.emailAddresses[0]?.emailAddress ??
+    session?.user.name?.split(' ')[0] ??
+    session?.user.email ??
     'Account'
 
   return (
@@ -48,10 +49,7 @@ export default async function DashboardLayout({
 
         {/* User footer */}
         <div className="px-4 py-4 border-t border-border flex items-center gap-2.5">
-          <UserButton />
-          <span className="font-mono text-xs text-muted-foreground truncate">
-            {displayName}
-          </span>
+          <UserMenu userName={displayName} />
         </div>
       </aside>
 

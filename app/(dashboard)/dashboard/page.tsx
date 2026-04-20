@@ -1,4 +1,5 @@
-import { auth } from '@clerk/nextjs/server'
+import { headers } from 'next/headers'
+import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { CreateClubDialog } from '@/components/clubs/create-club-dialog'
 import {
@@ -10,11 +11,11 @@ import {
 } from '@/components/ui/card'
 
 export default async function DashboardPage() {
-  const { userId } = await auth()
-  if (!userId) return null
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) return null
 
   const memberships = await db.clubMembership.findMany({
-    where: { userId },
+    where: { userId: session.user.id },
     include: { club: { include: { book: true } } },
     orderBy: { joinedAt: 'desc' },
   })

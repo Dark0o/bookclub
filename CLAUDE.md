@@ -17,14 +17,14 @@ Private reading clubs for structured book discussions. Members propose questions
 | ------------- | ---------------------------------------- | ------------------------------ |
 | Framework     | Next.js App Router                       | 16.2.4                         |
 | UI runtime    | React                                    | 19.2.4                         |
-| Auth          | Clerk (`@clerk/nextjs`)                  | 7.3.x                          |
+| Auth          | Better Auth (`better-auth`)              | latest                         |
 | Database      | Supabase PostgreSQL + Prisma ORM         | Prisma 7.7                     |
 | DB adapter    | `@prisma/adapter-pg`                     | 7.7                            |
 | Component lib | shadcn/ui (style: `radix-lyra`)          | 4.3                            |
 | CSS           | Tailwind CSS                             | v4 (PostCSS plugin)            |
 | Icons         | Phosphor Icons (`@phosphor-icons/react`) | 2.x                            |
 | Validation    | Zod                                      | 3.x                            |
-| Data fetching | TanStack Query (`@tanstack/react-query`) | 5.x (installed, not yet wired) |
+| Data fetching | TanStack Query (`@tanstack/react-query`) | 5.x                            |
 
 > **Next.js 16 / React 19 warning:** APIs differ significantly from training data. Always check `node_modules/next/dist/docs/` before using any Next.js APIs. Heed deprecation notices.
 
@@ -34,30 +34,35 @@ Private reading clubs for structured book discussions. Members propose questions
 
 ```
 app/
-  (auth)/             # Public auth routes — sign-in, sign-up (Clerk)
-  (dashboard)/        # Protected routes — layout has sidebar + Clerk UserButton
+  (auth)/             # Public auth routes — sign-in, sign-up (custom Shadcn forms)
+    sign-in/page.tsx  # Email/password + Google OAuth
+    sign-up/page.tsx  # Email/password + Google OAuth
+  (dashboard)/        # Protected routes — layout has sidebar + UserMenu
     dashboard/        # Main dashboard: user's clubs list
   (landing)/          # Public marketing page
-  layout.tsx          # Root layout: ClerkProvider + syncUserWithDatabase() call
+  api/auth/[...all]/  # Better Auth catch-all API handler
+  layout.tsx          # Root layout: plain server component, no provider needed
   globals.css         # Tailwind v4 + OKLCh CSS variables
 
 components/
-  ui/                 # shadcn/ui primitives (button, card, dialog, input, label, textarea)
+  ui/                 # shadcn/ui primitives + user-menu.tsx (sign-out button, takes userName prop)
   clubs/              # Business components (create-club-dialog.tsx)
+  landing/            # nav-auth.tsx — client component for landing page nav
+  providers.tsx       # QueryClientProvider wrapper — wraps all children in root layout
 
 lib/
+  auth.ts             # Server-side Better Auth instance (Prisma adapter + Google + email/password)
+  auth-client.ts      # Client-side: createAuthClient, exports signIn/signOut/signUp/useSession
   actions/            # Server actions ('use server') — one file per domain
-    user.actions.ts   # syncUserWithDatabase()
     club.actions.ts   # createClub()
   validations/        # Zod schemas — one file per domain, re-exported from index.ts
-    user.schema.ts
     club.schema.ts
     index.ts
   db.ts               # Prisma client singleton (PrismaPg adapter)
   utils.ts            # cn() — clsx + tailwind-merge
 
 utils/supabase/       # Supabase clients (browser / server / middleware) — set up but not used for data yet
-middleware.ts         # Clerk route protection
+middleware.ts         # Better Auth session cookie route protection
 prisma/
   schema.prisma       # Source of truth for DB schema
   migrations/         # Never edit manually
@@ -72,7 +77,49 @@ generated/            # Prisma client output — gitignored, never edit
 
 - **Default to server components** — every page and layout is a server component unless it needs interactivity.
 - Mark `'use client'` only when the component uses: state, effects, event handlers, browser APIs, or `useTransition`.
-- Never import server-only code (`db`, `auth()`, `currentUser()`) into client components.
+- Never import server-only code (`db`, `auth` from `@/lib/auth`) into client components. Use `authClient` from `@/lib/auth-client` on the client side.
+
+### Data Fetching — TanStack Query
+
+`QueryClientProvider` is set up in `components/providers.tsx` and mounted in the root layout. Every interactive feature follows this pattern:
+
+1. **Server component fetches initial data** and passes it as `initialData` to the client component — no loading spinner on first render.
+2. **Client component hydrates TQ** with that data, owns state from there on.
+3. **Mutations call server actions**, then invalidate the relevant query key on success.
+
+```tsx
+// Server page
+const questions = await db.question.findMany(...)
+<QuestionList initialQuestions={questions} phaseId={phaseId} />
+
+// Client component
+const { data: questions } = useQuery({
+  queryKey: ["questions", phaseId],
+  queryFn: () => fetchQuestions(phaseId),
+  initialData: initialQuestions,
+})
+
+const { mutate: vote } = useMutation({
+  mutationFn: voteOnQuestion,
+  onMutate: async (questionId) => { /* optimistic update */ },
+  onSettled: () => queryClient.invalidateQueries({ queryKey: ["questions", phaseId] }),
+})
+```
+
+### Session in Client Components
+
+**Client components inside `(dashboard)` never call `useSession()`** — middleware already guarantees the user is authenticated. Session data is fetched once in the server layout/page and passed down as props.
+
+```tsx
+// ✓ Server layout fetches session, passes display name as prop
+const session = await auth.api.getSession({ headers: await headers() })
+<UserMenu userName={session?.user.name} />
+
+// ✗ Don't do this inside protected routes
+const { data: session } = useSession()
+```
+
+`useSession()` is only appropriate in client components **outside protected routes** (e.g. `NavAuth` on the landing page) where no server parent holds a session to pass down.
 
 ### Mutations → Server Actions
 
@@ -113,13 +160,26 @@ generated/            # Prisma client output — gitignored, never edit
 
 ---
 
-## Auth (Clerk)
+## Auth (Better Auth)
 
-- `middleware.ts` protects all routes except `/`, `/sign-in`, `/sign-up`.
-- Server-side: use `auth()` for userId, `currentUser()` for full user object.
-- Client-side: use `useAuth()`, `useUser()`, `<UserButton />` from `@clerk/nextjs`.
-- User sync: `syncUserWithDatabase()` runs on every root layout render — upserts Clerk user into Postgres. Do not call it anywhere else.
-- The Clerk user `id` is the Prisma `User.id` (string, not auto-generated).
+- `middleware.ts` protects all routes except `/`, `/sign-in`, `/sign-up` using `getSessionCookie` from `better-auth/cookies`.
+- **Server-side session** (pages, layouts, server actions):
+  ```ts
+  import { auth } from "@/lib/auth";
+  import { headers } from "next/headers";
+  const session = await auth.api.getSession({ headers: await headers() });
+  // session.user.id, session.user.email, session.user.name
+  ```
+- **Client-side session** (client components):
+  ```ts
+  import { useSession, signIn, signOut, signUp } from "@/lib/auth-client";
+  const { data: session } = useSession();
+  ```
+- **Sign in with email:** `signIn.email({ email, password, callbackURL: "/dashboard" })`
+- **Sign in with Google:** `signIn.social({ provider: "google", callbackURL: "/dashboard" })`
+- **Sign out:** `signOut({ fetchOptions: { onSuccess: () => { window.location.href = "/sign-in" } } })`
+- No provider wrapper needed in layout — Better Auth works via API routes and cookies.
+- User `id` is a cuid auto-generated by Better Auth (not tied to any external provider UID).
 
 ---
 
@@ -128,12 +188,18 @@ generated/            # Prisma client output — gitignored, never edit
 Key models and relationships:
 
 ```
-User (Clerk UID as PK)
+User (cuid PK, auto-generated by Better Auth)
+  emailVerified   → Boolean
+  image           → String?
+  sessions        → Session[]
+  accounts        → Account[]
   ownedClubs      → Club[]
   memberships     → ClubMembership[]
   questions       → Question[]
   answers         → Answer[]
   votes           → Vote[]
+
+Session / Account / Verification  ← Better Auth internal tables, do not query directly
 
 Club
   ownerId         → User
@@ -199,9 +265,14 @@ Vote            (@@unique [userId, questionId])
 ## Environment Variables
 
 ```bash
-# Clerk
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-CLERK_SECRET_KEY=
+# Better Auth
+BETTER_AUTH_SECRET=    # generate: openssl rand -base64 32
+BETTER_AUTH_URL=http://localhost:3000
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+
+# Google OAuth (callback URL: http://localhost:3000/api/auth/callback/google)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
 
 # Supabase (public)
 NEXT_PUBLIC_SUPABASE_URL=
@@ -226,8 +297,14 @@ DIRECT_URL=            # direct connection — used by Prisma CLI only
 ### Add a new protected page
 
 1. Create `app/(dashboard)/<route>/page.tsx` as an async server component.
-2. Get userId via `const { userId } = await auth()`.
-3. Fetch data with `db.<model>.findMany(...)`.
+2. Get session via:
+   ```ts
+   import { auth } from "@/lib/auth";
+   import { headers } from "next/headers";
+   const session = await auth.api.getSession({ headers: await headers() });
+   if (!session) return null;
+   ```
+3. Fetch data with `db.<model>.findMany({ where: { userId: session.user.id } })`.
 4. Add nav link in `app/(dashboard)/layout.tsx` sidebar.
 
 ### Add a new public page
@@ -260,5 +337,4 @@ Components land in `components/ui/`. Use the `radix-lyra` style.
 - Invite flow (`/join/[token]`)
 - Grand Library (archive of best insights)
 - Club settings / admin panel
-- TanStack Query integration (installed but not wired)
 - Supabase Realtime (for live updates)

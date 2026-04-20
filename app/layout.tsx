@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, JetBrains_Mono, Playfair_Display } from "next/font/google";
-import { ClerkProvider } from "@clerk/nextjs";
-import { syncUserWithDatabase } from "@/lib/actions/user.actions";
+import { Providers } from "@/components/providers";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
@@ -27,28 +26,26 @@ export const metadata: Metadata = {
   description: "Private reading clubs for deep thinkers. Weekly structured discussions and a permanent archive of your group's best insights.",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  await syncUserWithDatabase()
-
   return (
-    <ClerkProvider>
-      <html
-        lang="en"
-        className={cn(
-          "h-full antialiased",
-          geistSans.variable,
-          geistMono.variable,
-          jetbrainsMono.variable,
-          playfairDisplay.variable,
-          "font-mono",
-        )}
-      >
-        <body className="min-h-full flex flex-col">{children}</body>
-      </html>
-    </ClerkProvider>
+    <html
+      lang="en"
+      className={cn(
+        "h-full antialiased",
+        geistSans.variable,
+        geistMono.variable,
+        jetbrainsMono.variable,
+        playfairDisplay.variable,
+        "font-mono",
+      )}
+    >
+      <body className="min-h-full flex flex-col">
+        <Providers>{children}</Providers>
+      </body>
+    </html>
   );
 }

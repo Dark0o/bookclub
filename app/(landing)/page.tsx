@@ -4,7 +4,7 @@ import {
   ChatTeardropTextIcon,
   CalendarDotsIcon,
 } from "@phosphor-icons/react/ssr";
-import { Show, UserButton } from "@clerk/nextjs";
+import { NavAuth } from "@/components/landing/nav-auth";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -42,17 +42,7 @@ export default function LandingPage() {
       <nav className="flex items-center justify-between px-6 py-4 border-b border-border">
         <span className="font-serif text-base font-bold tracking-tight">BookClub</span>
         <div className="flex items-center gap-3">
-          <Show when="signed-out">
-            <Button variant="ghost" size="sm" asChild>
-              <Link href="/sign-in">Sign In</Link>
-            </Button>
-            <Button size="sm" asChild>
-              <Link href="/sign-up">Get Started</Link>
-            </Button>
-          </Show>
-          <Show when="signed-in">
-            <UserButton />
-          </Show>
+          <NavAuth />
         </div>
       </nav>
 
