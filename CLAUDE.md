@@ -39,14 +39,16 @@ app/
     sign-up/page.tsx  # Email/password + Google OAuth
   (dashboard)/        # Protected routes — layout has sidebar + UserMenu
     dashboard/        # Main dashboard: user's clubs list
+    clubs/[clubId]/   # Club detail page (DRAFT state: info, phases, members, invite)
   (landing)/          # Public marketing page
+  join/[token]/       # Invite link handler — public route, auth-checks internally
   api/auth/[...all]/  # Better Auth catch-all API handler
   layout.tsx          # Root layout: plain server component, no provider needed
   globals.css         # Tailwind v4 + OKLCh CSS variables
 
 components/
   ui/                 # shadcn/ui primitives + user-menu.tsx (sign-out button, takes userName prop)
-  clubs/              # Business components (create-club-dialog.tsx)
+  clubs/              # Business components: create-club-dialog.tsx, edit-club-dialog.tsx, invite-copy-button.tsx
   landing/            # nav-auth.tsx — client component for landing page nav
   providers.tsx       # QueryClientProvider wrapper — wraps all children in root layout
 
@@ -54,7 +56,7 @@ lib/
   auth.ts             # Server-side Better Auth instance (Prisma adapter + Google + email/password)
   auth-client.ts      # Client-side: createAuthClient, exports signIn/signOut/signUp/useSession
   actions/            # Server actions ('use server') — one file per domain
-    club.actions.ts   # createClub()
+    club.actions.ts   # createClub(), updateClub(), joinClub()
   validations/        # Zod schemas — one file per domain, re-exported from index.ts
     club.schema.ts
     index.ts
@@ -171,7 +173,7 @@ const { data: session } = useSession()
 
 ## Auth (Better Auth)
 
-- `middleware.ts` protects all routes except `/`, `/sign-in`, `/sign-up` using `getSessionCookie` from `better-auth/cookies`.
+- `middleware.ts` protects all routes except `/`, `/sign-in`, `/sign-up`, `/join/*` using `getSessionCookie` from `better-auth/cookies`. The join page is public so it can redirect unauthenticated users to `/sign-in?callbackUrl=/join/[token]` (sign-in reads `callbackUrl` and uses it as the post-login redirect).
 - **Server-side session** (pages, layouts, server actions):
   ```ts
   import { auth } from "@/lib/auth";
@@ -355,7 +357,7 @@ Components land in `components/ui/`. Use the `radix-lyra` style.
 - Question proposal, voting, and admin pin UI
 - Nested answer threads
 - Reading phase management and unlock logic
-- Invite flow (`/join/[token]`)
 - Grand Library (archive of best insights)
 - Club settings / admin panel
+- Club launch (DRAFT → ACTIVE transition)
 - Supabase Realtime (for live updates)

@@ -10,3 +10,9 @@ export const createClubSchema = z.object({
 })
 
 export type CreateClubInput = z.infer<typeof createClubSchema>
+
+export const updateClubSchema = createClubSchema.extend({
+  clubId: z.string().cuid(),
+})
+
+export type UpdateClubInput = z.infer<typeof updateClubSchema>

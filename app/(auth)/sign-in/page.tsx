@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { signIn } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +12,12 @@ export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const searchParams = useSearchParams();
+  const callbackURL = searchParams.get("callbackUrl") ?? "/dashboard";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { error } = await signIn.email({ email, password, callbackURL: "/dashboard" });
+    const { error } = await signIn.email({ email, password, callbackURL });
     if (error) setError(error.message ?? "Sign in failed");
   };
 
@@ -48,7 +51,7 @@ export default function SignInPage() {
           <Button
             variant="outline"
             className="w-full"
-            onClick={() => signIn.social({ provider: "google", callbackURL: "/dashboard" })}
+            onClick={() => signIn.social({ provider: "google", callbackURL })}
           >
             Google
           </Button>

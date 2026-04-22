@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { headers } from 'next/headers'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -51,9 +52,9 @@ export default async function DashboardPage() {
         /* ── Club grid ── */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {memberships.map(({ club, role }) => (
+            <Link key={club.id} href={`/clubs/${club.id}`}>
             <Card
-              key={club.id}
-              className="hover:bg-muted/30 transition-colors cursor-pointer"
+              className="hover:bg-muted/30 transition-colors cursor-pointer h-full"
             >
               <CardHeader>
                 <CardTitle className="font-serif text-sm font-semibold">
@@ -78,6 +79,7 @@ export default async function DashboardPage() {
                 </div>
               </CardContent>
             </Card>
+            </Link>
           ))}
         </div>
       )}

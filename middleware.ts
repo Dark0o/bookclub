@@ -8,7 +8,8 @@ export const middleware = (request: NextRequest) => {
   const isPublicRoute =
     pathname === "/" ||
     pathname.startsWith("/sign-in") ||
-    pathname.startsWith("/sign-up");
+    pathname.startsWith("/sign-up") ||
+    pathname.startsWith("/join");
 
   if (!session && !isPublicRoute) {
     return NextResponse.redirect(new URL("/sign-in", request.url));
