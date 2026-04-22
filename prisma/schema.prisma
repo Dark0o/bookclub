@@ -43,6 +43,7 @@ model User {
   questions    Question[]
   answers      Answer[]
   votes        Vote[]
+  memberCards  MemberCard[]
 }
 
 model Session {
@@ -84,38 +85,26 @@ model Verification {
   updatedAt  DateTime? @updatedAt
 }
 
-model Book {
-  id            String   @id @default(cuid())
-  title         String
-  author        String
-  totalPages    Int?
-  totalChapters Int?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  clubs Club[]
-}
-
 model Club {
-  id          String     @id @default(cuid())
-  name        String
-  description String?
-  inviteCode  String     @unique
-  status      ClubStatus @default(DRAFT)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id            String     @id @default(cuid())
+  name          String
+  description   String?
+  bookTitle     String
+  bookAuthor    String
+  totalPages    Int
+  numberOfWeeks Int
+  inviteCode    String     @unique
+  status        ClubStatus @default(DRAFT)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
 
   ownerId String
   owner   User   @relation(fields: [ownerId], references: [id])
 
-  bookId String
-  book   Book   @relation(fields: [bookId], references: [id])
-
-  memberships    ClubMembership[]
-  readingPhases  ReadingPhase[]
+  memberships   ClubMembership[]
+  readingPhases ReadingPhase[]
 
   @@index([ownerId])
-  @@index([bookId])
 }
 
 model ClubMembership {
@@ -134,20 +123,40 @@ model ClubMembership {
 }
 
 model ReadingPhase {
-  id         String   @id @default(cuid())
-  weekIndex  Int
-  startUnit  Int
-  endUnit    Int
-  unlockDate DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String    @id @default(cuid())
+  weekIndex   Int
+  description String?
+  startUnit   Int
+  endUnit     Int
+  unlockDate  DateTime?
+  isOpen      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   clubId String
   club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
 
-  questions Question[]
+  questions   Question[]
+  memberCards MemberCard[]
 
   @@index([clubId])
+}
+
+model MemberCard {
+  id          String   @id @default(cuid())
+  currentPage Int      @default(0)
+  comment     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  phaseId String
+  phase   ReadingPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, phaseId])
+  @@index([phaseId])
 }
 
 model Question {

@@ -8,35 +8,43 @@ import { db } from '@/lib/db'
 import { createClubSchema, type CreateClubInput } from '@/lib/validations'
 
 type CreateClubResult =
-  | { success: true; clubId: string }
+  | { success: true; data: { clubId: string } }
   | { error: string }
 
 export const createClub = async (input: CreateClubInput): Promise<CreateClubResult> => {
   const session = await auth.api.getSession({ headers: await headers() })
-  if (!session) return { error: 'You must be signed in to create a club.' }
+  if (!session) return { error: 'Unauthorized' }
 
   const parsed = createClubSchema.safeParse(input)
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message }
-  }
+  if (!parsed.success) return { error: 'Invalid input' }
 
-  const { name, description, bookTitle, bookAuthor } = parsed.data
+  const { name, description, bookTitle, bookAuthor, totalPages, numberOfWeeks } = parsed.data
   const inviteCode = randomBytes(3).toString('hex').toUpperCase()
+
+  const pagesPerPhase = Math.floor(totalPages / numberOfWeeks)
+  const phases = Array.from({ length: numberOfWeeks }, (_, i) => ({
+    weekIndex: i,
+    startUnit: i * pagesPerPhase + 1,
+    endUnit: i === numberOfWeeks - 1 ? totalPages : (i + 1) * pagesPerPhase,
+  }))
 
   try {
     const club = await db.$transaction(async (tx) => {
-      const book = await tx.book.create({
-        data: { title: bookTitle, author: bookAuthor },
-      })
-
       const newClub = await tx.club.create({
         data: {
           name,
           description: description ?? null,
+          bookTitle,
+          bookAuthor,
+          totalPages,
+          numberOfWeeks,
           inviteCode,
           ownerId: session.user.id,
-          bookId: book.id,
         },
+      })
+
+      await tx.readingPhase.createMany({
+        data: phases.map((p) => ({ ...p, clubId: newClub.id })),
       })
 
       await tx.clubMembership.create({
@@ -51,7 +59,7 @@ export const createClub = async (input: CreateClubInput): Promise<CreateClubResu
     })
 
     revalidatePath('/dashboard')
-    return { success: true, clubId: club.id }
+    return { success: true, data: { clubId: club.id } }
   } catch {
     return { error: 'Failed to create club. Please try again.' }
   }

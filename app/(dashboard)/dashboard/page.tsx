@@ -16,7 +16,7 @@ export default async function DashboardPage() {
 
   const memberships = await db.clubMembership.findMany({
     where: { userId: session.user.id },
-    include: { club: { include: { book: true } } },
+    include: { club: true },
     orderBy: { joinedAt: 'desc' },
   })
 
@@ -60,9 +60,9 @@ export default async function DashboardPage() {
                   {club.name}
                 </CardTitle>
                 <CardDescription>
-                  {club.book.title}{' '}
+                  {club.bookTitle}{' '}
                   <span className="text-muted-foreground/60">—</span>{' '}
-                  {club.book.author}
+                  {club.bookAuthor}
                 </CardDescription>
               </CardHeader>
               <CardContent>
