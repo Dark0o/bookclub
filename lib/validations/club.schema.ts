@@ -16,3 +16,13 @@ export const updateClubSchema = createClubSchema.extend({
 })
 
 export type UpdateClubInput = z.infer<typeof updateClubSchema>
+
+export const launchClubSchema = z.object({
+  clubId: z.string().cuid(),
+  startDate: z.date().refine(
+    (d) => d >= new Date(new Date().setHours(0, 0, 0, 0)),
+    { message: 'Start date must be today or in the future' }
+  ),
+})
+
+export type LaunchClubInput = z.infer<typeof launchClubSchema>

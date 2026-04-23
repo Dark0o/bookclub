@@ -10,6 +10,8 @@ import {
   type CreateClubInput,
   updateClubSchema,
   type UpdateClubInput,
+  launchClubSchema,
+  type LaunchClubInput,
 } from '@/lib/validations'
 
 type CreateClubResult =
@@ -144,5 +146,47 @@ export const joinClub = async (clubId: string): Promise<JoinClubResult> => {
     return { success: true, data: { clubId } }
   } catch {
     return { error: 'Failed to join club. Please try again.' }
+  }
+}
+
+type LaunchClubResult = { success: true } | { error: string }
+
+export const launchClub = async (input: LaunchClubInput): Promise<LaunchClubResult> => {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session) return { error: 'Unauthorized' }
+
+  const parsed = launchClubSchema.safeParse(input)
+  if (!parsed.success) return { error: 'Invalid input' }
+
+  const { clubId, startDate } = parsed.data
+
+  const club = await db.club.findUnique({
+    where: { id: clubId },
+    include: { readingPhases: { orderBy: { weekIndex: 'asc' } } },
+  })
+  if (!club) return { error: 'Club not found' }
+  if (club.ownerId !== session.user.id) return { error: 'Unauthorized' }
+  if (club.status !== 'DRAFT') return { error: 'Club is already launched' }
+
+  const minWeekIndex = club.readingPhases[0]?.weekIndex ?? 0
+
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.club.update({ where: { id: clubId }, data: { status: 'ACTIVE' } })
+
+      for (const phase of club.readingPhases) {
+        const unlockDate = new Date(startDate)
+        unlockDate.setDate(unlockDate.getDate() + phase.weekIndex * 7)
+        await tx.readingPhase.update({
+          where: { id: phase.id },
+          data: { unlockDate, isOpen: phase.weekIndex === minWeekIndex },
+        })
+      }
+    })
+
+    revalidatePath(`/clubs/${clubId}`)
+    return { success: true }
+  } catch {
+    return { error: 'Failed to launch club. Please try again.' }
   }
 }

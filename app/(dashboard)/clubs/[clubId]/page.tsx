@@ -4,8 +4,8 @@ import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { EditClubDialog } from '@/components/clubs/edit-club-dialog'
 import { InviteCopyButton } from '@/components/clubs/invite-copy-button'
+import { LaunchClubDialog } from '@/components/clubs/launch-club-dialog'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 
 export default async function ClubPage({
   params,
@@ -160,13 +160,17 @@ export default async function ClubPage({
             </CardContent>
           </Card>
 
-          {/* Launch Club — admin only */}
-          {isAdmin && (
-            <span title="Coming soon" className="cursor-not-allowed self-stretch">
-              <Button className="w-full" disabled>
-                Launch Club
-              </Button>
-            </span>
+          {/* Launch Club — admin only, DRAFT only */}
+          {isAdmin && club.status === 'DRAFT' && (
+            <LaunchClubDialog club={club} />
+          )}
+
+          {club.status === 'ACTIVE' && (
+            <Card>
+              <CardContent className="pt-4">
+                <p className="text-sm text-muted-foreground text-center">Club is now active.</p>
+              </CardContent>
+            </Card>
           )}
         </div>
       </div>
