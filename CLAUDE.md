@@ -13,18 +13,18 @@ Private reading clubs for structured book discussions. Members propose questions
 
 ## Tech Stack (exact versions matter)
 
-| Layer         | Technology                               | Version                        |
-| ------------- | ---------------------------------------- | ------------------------------ |
-| Framework     | Next.js App Router                       | 16.2.4                         |
-| UI runtime    | React                                    | 19.2.4                         |
-| Auth          | Better Auth (`better-auth`)              | latest                         |
-| Database      | Supabase PostgreSQL + Prisma ORM         | Prisma 7.7                     |
-| DB adapter    | `@prisma/adapter-pg`                     | 7.7                            |
-| Component lib | shadcn/ui (style: `radix-lyra`)          | 4.3                            |
-| CSS           | Tailwind CSS                             | v4 (PostCSS plugin)            |
-| Icons         | Phosphor Icons (`@phosphor-icons/react`) | 2.x                            |
-| Validation    | Zod                                      | 3.x                            |
-| Data fetching | TanStack Query (`@tanstack/react-query`) | 5.x                            |
+| Layer         | Technology                               | Version             |
+| ------------- | ---------------------------------------- | ------------------- |
+| Framework     | Next.js App Router                       | 16.2.4              |
+| UI runtime    | React                                    | 19.2.4              |
+| Auth          | Better Auth (`better-auth`)              | latest              |
+| Database      | Supabase PostgreSQL + Prisma ORM         | Prisma 7.7          |
+| DB adapter    | `@prisma/adapter-pg`                     | 7.7                 |
+| Component lib | shadcn/ui (style: `radix-lyra`)          | 4.3                 |
+| CSS           | Tailwind CSS                             | v4 (PostCSS plugin) |
+| Icons         | Phosphor Icons (`@phosphor-icons/react`) | 2.x                 |
+| Validation    | Zod                                      | 3.x                 |
+| Data fetching | TanStack Query (`@tanstack/react-query`) | 5.x                 |
 
 > **Next.js 16 / React 19 warning:** APIs differ significantly from training data. Always check `node_modules/next/dist/docs/` before using any Next.js APIs. Heed deprecation notices.
 
@@ -39,7 +39,9 @@ app/
     sign-up/page.tsx  # Email/password + Google OAuth
   (dashboard)/        # Protected routes — layout has sidebar + UserMenu
     dashboard/        # Main dashboard: user's clubs list
-    clubs/[clubId]/   # Club detail page (DRAFT state: info, phases, members, invite)
+    clubs/[clubId]/   # Club detail page — branches on club.status:
+                      #   DRAFT: info, phases, members, invite, launch button
+                      #   ACTIVE: tab layout (Phases | Overview | Grand Library) via ?tab= search param
   (landing)/          # Public marketing page
   join/[token]/       # Invite link handler — public route, auth-checks internally
   api/auth/[...all]/  # Better Auth catch-all API handler
@@ -48,7 +50,11 @@ app/
 
 components/
   ui/                 # shadcn/ui primitives + user-menu.tsx (sign-out button, takes userName prop)
-  clubs/              # Business components: create-club-dialog.tsx, edit-club-dialog.tsx, invite-copy-button.tsx
+                      # installed: button, card, dialog, form, input, label, textarea, calendar, popover
+  clubs/              # Business components: create-club-dialog.tsx, edit-club-dialog.tsx, invite-copy-button.tsx,
+                      #   launch-club-dialog.tsx (DRAFT → ACTIVE: date picker + unlock-date preview table)
+                      #   phases-view.tsx (ACTIVE Phases tab: phase selector, member card grid, question pool skeleton)
+                      #   member-card-item.tsx (single member card: progress bar, comment, inline edit for own card)
   landing/            # nav-auth.tsx — client component for landing page nav
   providers.tsx       # QueryClientProvider wrapper — wraps all children in root layout
 
@@ -56,9 +62,11 @@ lib/
   auth.ts             # Server-side Better Auth instance (Prisma adapter + Google + email/password)
   auth-client.ts      # Client-side: createAuthClient, exports signIn/signOut/signUp/useSession
   actions/            # Server actions ('use server') — one file per domain
-    club.actions.ts   # createClub(), updateClub(), joinClub()
+    club.actions.ts   # createClub(), updateClub(), joinClub(), launchClub()
+    phase.actions.ts  # getMemberCards(phaseId), updateMemberCard(input) — upsert MemberCard for current user
   validations/        # Zod schemas — one file per domain, re-exported from index.ts
     club.schema.ts
+    phase.schema.ts   # updateMemberCardSchema
     index.ts
   db.ts               # Prisma client singleton (PrismaPg adapter)
   utils.ts            # cn() — clsx + tailwind-merge
@@ -107,6 +115,52 @@ const { mutate: vote } = useMutation({
   onSettled: () => queryClient.invalidateQueries({ queryKey: ["questions", phaseId] }),
 })
 ```
+
+### URL-Based Tab Navigation
+
+Prefer `?tab=` search params over client state for tab navigation — tabs become deep-linkable and survive refresh with zero client JS.
+
+In the server page, read `searchParams` (a Promise in Next.js 16) and pass the active tab down:
+
+```tsx
+export default async function Page({ searchParams }: { searchParams: Promise<...> }) {
+  const { tab = 'phases' } = await searchParams
+  // render <Link href={`/clubs/${clubId}?tab=overview`}>
+}
+```
+
+Client state for tabs is only appropriate when the tabs hold transient UI state (e.g. a wizard) that must not be bookmarkable.
+
+### Passing Dates Across the Server/Client Boundary
+
+`Date` objects must be serialized to ISO strings before being passed as props from a server component to a client component. Pass them as `string | null`, convert in the server component with `.toISOString()`, and compare using `new Date(str).getTime()` on the client.
+
+```tsx
+// ✓ Server page
+phases={phases.map(p => ({ ...p, unlockDate: p.unlockDate?.toISOString() ?? null }))}
+
+// ✓ Client component
+const unlocked = phase.unlockDate != null && new Date(phase.unlockDate).getTime() <= Date.now()
+```
+
+### Server Actions as TanStack Query `queryFn`
+
+Read-only server actions can be used directly as a `queryFn` — Next.js converts the call to an RPC request from the client. This avoids the need for separate API routes for simple data reads.
+
+```tsx
+// lib/actions/phase.actions.ts  ('use server')
+export const getMemberCards = async (phaseId: string) => { ... }
+
+// Client component
+useQuery({
+  queryKey: ['member-cards', phaseId],
+  queryFn: () => getMemberCards(phaseId),
+  initialData: ...,
+  refetchInterval: 60_000,
+})
+```
+
+Keep mutations and reads in the same `<domain>.actions.ts` file — split only when the file grows unwieldy.
 
 ### Session in Client Components
 
@@ -267,15 +321,18 @@ Vote            (@@unique [userId, questionId])
 - **Async server action results:** Always destructure and return `{ error }` — never throw.
 
 ### Comments
+
 - Comments explain **why**, never what — code that needs a "what" comment should be refactored instead.
 - Inline JSX section dividers (`{/* Book */}`) are fine. Remove all other obvious comments.
 
 ### TypeScript
+
 - No `any` — use `unknown` and narrow, or fix the type properly.
 - No non-null assertions (`!`) unless an outer null-check already guarantees the value (e.g., after `if (!userId) return`).
 - Prefer `type` over `interface`.
 
 ### Next.js / React
+
 - `'use client'` / `'use server'` directives go on line 1, before imports.
 - Server components should be `async` — fetch data directly, no `useEffect` for data loading.
 - Prefer `Promise.all()` for parallel fetches in server components over sequential `await`.
@@ -300,7 +357,7 @@ GOOGLE_CLIENT_SECRET=
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 
-# Postgres
+# PostgresCash-Flow-Budget-Report-Mapping-Setting
 DATABASE_URL=          # pgbouncer-pooled — used by Prisma at runtime
 DIRECT_URL=            # direct connection — used by Prisma CLI only
 ```
@@ -354,10 +411,9 @@ Components land in `components/ui/`. Use the `radix-lyra` style.
 
 ## What's Not Yet Built
 
-- Question proposal, voting, and admin pin UI
+- Question proposal, voting, and admin pin UI (Question Pool in Phases tab is a skeleton placeholder)
 - Nested answer threads
-- Reading phase management and unlock logic
-- Grand Library (archive of best insights)
+- Reading phase management and unlock logic (phases are created at launch; no UI to edit after)
+- Grand Library (placeholder tab exists; no data or UI)
 - Club settings / admin panel
-- Club launch (DRAFT → ACTIVE transition)
-- Supabase Realtime (for live updates)
+- Supabase Realtime (for live updates — member cards currently poll every 60 s via TanStack Query)
