@@ -44,6 +44,7 @@ model User {
   answers      Answer[]
   votes        Vote[]
   memberCards  MemberCard[]
+  reactions    Reaction[]
 }
 
 model Session {
@@ -175,8 +176,9 @@ model Question {
   authorId String
   author   User   @relation(fields: [authorId], references: [id])
 
-  answers Answer[]
-  votes   Vote[]
+  answers   Answer[]
+  votes     Vote[]
+  reactions Reaction[]
 
   @@index([phaseId])
   @@index([authorId])
@@ -215,5 +217,19 @@ model Vote {
   question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
   @@unique([userId, questionId])
+  @@index([questionId])
+}
+
+model Reaction {
+  id         String   @id @default(cuid())
+  emoji      String
+  userId     String
+  questionId String
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId, emoji])
   @@index([questionId])
 }

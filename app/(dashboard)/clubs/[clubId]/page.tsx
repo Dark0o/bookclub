@@ -8,6 +8,7 @@ import { EditClubDialog } from '@/components/clubs/edit-club-dialog'
 import { InviteCopyButton } from '@/components/clubs/invite-copy-button'
 import { LaunchClubDialog } from '@/components/clubs/launch-club-dialog'
 import { PhasesView } from '@/components/clubs/phases-view'
+import { getQuestionsByPhase } from '@/lib/actions/question.actions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 export default async function ClubPage({
@@ -51,12 +52,17 @@ export default async function ClubPage({
         (p) => p.unlockDate != null && new Date(p.unlockDate) <= now
       ) ?? club.readingPhases[0] ?? null
 
-    const initialMemberCards = firstUnlockedPhase
-      ? await db.memberCard.findMany({
-          where: { phaseId: firstUnlockedPhase.id },
-          select: { userId: true, currentPage: true, comment: true },
-        })
-      : []
+    const [initialMemberCards, initialQuestions] = await Promise.all([
+      firstUnlockedPhase
+        ? db.memberCard.findMany({
+            where: { phaseId: firstUnlockedPhase.id },
+            select: { userId: true, currentPage: true, comment: true },
+          })
+        : Promise.resolve([]),
+      firstUnlockedPhase
+        ? getQuestionsByPhase(firstUnlockedPhase.id)
+        : Promise.resolve([]),
+    ])
 
     const unlockedCount = club.readingPhases.filter(
       (p) => p.unlockDate != null && new Date(p.unlockDate) <= now
@@ -116,7 +122,10 @@ export default async function ClubPage({
               }))}
               memberships={club.memberships.map((m) => ({ user: m.user }))}
               initialMemberCards={initialMemberCards}
+              initialQuestions={initialQuestions}
               currentUserId={session.user.id}
+              userRole={currentMembership.role}
+              clubId={clubId}
               defaultPhaseId={firstUnlockedPhase.id}
             />
           ) : (

@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getMemberCards } from '@/lib/actions/phase.actions'
+import type { QuestionRecord } from '@/lib/actions/question.actions'
 import { MemberCardItem } from '@/components/clubs/member-card-item'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { QuestionPool } from '@/components/clubs/question-pool'
 import { cn } from '@/lib/utils'
 
 type Phase = {
@@ -30,7 +31,10 @@ type Props = {
   phases: Phase[]
   memberships: Member[]
   initialMemberCards: MemberCardRecord[]
+  initialQuestions: QuestionRecord[] | undefined
   currentUserId: string
+  userRole: 'MEMBER' | 'MODERATOR'
+  clubId: string
   defaultPhaseId: string
 }
 
@@ -38,7 +42,10 @@ export const PhasesView = ({
   phases,
   memberships,
   initialMemberCards,
+  initialQuestions,
   currentUserId,
+  userRole,
+  clubId,
   defaultPhaseId,
 }: Props) => {
   const [selectedPhaseId, setSelectedPhaseId] = useState(defaultPhaseId)
@@ -51,7 +58,7 @@ export const PhasesView = ({
     queryKey: ['member-cards', selectedPhaseId],
     queryFn: () => getMemberCards(selectedPhaseId),
     initialData: selectedPhaseId === defaultPhaseId ? initialMemberCards : undefined,
-    refetchInterval: 60000,
+    refetchInterval: 60_000,
   })
 
   const handleCardUpdate = (
@@ -126,21 +133,19 @@ export const PhasesView = ({
           </div>
         </div>
 
-        {/* Right — Question Pool skeleton */}
+        {/* Right — Question Pool */}
         <div className="flex flex-col gap-3">
           <p className="font-mono text-xs text-muted-foreground tracking-[0.15em] uppercase">
             Question Pool
           </p>
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-mono text-xs text-muted-foreground tracking-[0.15em] uppercase">
-                Question Pool
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-xs text-muted-foreground">Coming soon</p>
-            </CardContent>
-          </Card>
+          <QuestionPool
+            phaseId={selectedPhaseId}
+            phaseIsOpen={selectedPhase?.isOpen ?? false}
+            initialQuestions={selectedPhaseId === defaultPhaseId ? initialQuestions : undefined}
+            currentUserId={currentUserId}
+            userRole={userRole}
+            clubId={clubId}
+          />
         </div>
       </div>
     </div>
