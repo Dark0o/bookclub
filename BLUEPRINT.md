@@ -73,7 +73,3 @@ The application allows users to form small, private reading clubs focused on one
 - Notifications
 - Mobile app
 - Public clubs / discovery
-
-## 10. Project Status
-
-> 🟡 Pre-development — idea validation and architecture planning in progress.
